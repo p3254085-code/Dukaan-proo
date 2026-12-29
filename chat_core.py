@@ -2,7 +2,9 @@
 import json, os, time, urllib.request
 from collections import deque
 
-ORIGIN_REGEX = r"^https://[a-z0-9-]+(\.static)?\.hf\.space$"
+ORIGIN_REGEX = r"^https://([a-z0-9-]+(\.static)?\.hf\.space|p3254085-code\.github\.io)$"
+
+
 MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
 SYSTEM = ("You are a helpful general-purpose assistant called Dukaan Pro+. "
           "Reply in the user's language, in plain text without Markdown.")
