@@ -26,7 +26,8 @@
 
     function add(who, text) {
       const p = document.createElement("p");
-      p.innerHTML = `<b>${who}:</b> ${text}`;
+      p.textContent = `${who}: ${text}`;
+      
       log.appendChild(p);
       log.scrollTop = log.scrollHeight;
     }
@@ -42,8 +43,12 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ message: text })
         });
-        const data = await res.json();
-        add("Bot", data.reply || data.response || data.message || JSON.stringify(data));
+            const raw = await res.text();
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${raw}`);
+    const data = JSON.parse(raw);
+    add("Bot", data.reply || data.response || data.message || raw);
+        
+
       } catch (e) {
         add("Error", e.message);
       }
