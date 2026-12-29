@@ -43,7 +43,26 @@ PUBLIC_URL = os.getenv("PUBLIC_URL", "").rstrip("/")
 GRAPH = "https://graph.facebook.com/v21.0"
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origin_regex=ORIGIN_REGEX,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+)
 
+@app.post("/chat")
+async def chat(request: Request):
+    try:
+        data = await request.json()
+    except ValueError:
+        data = None
+    body, status = await run_in_threadpool(handle, data)
+    return JSONResponse(body, status_code=status)
+
+@app.get("/chat/health")
+def chat_health():
+    return {"ok": True}
+    
 # ---------------------------------------------------------------- text matching
 STOP = set("""
 kitna kitne kitni ka ki ke ko hai hain h ho rate rates price prices bhav bhaw bhaav bhao cost
