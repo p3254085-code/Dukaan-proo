@@ -1,36 +1,59 @@
-"""Catalog fallback for Dukaan Pro+. No framework, no secrets."""
-import re
+"""General chat for Dukaan Pro+ via Groq. The key stays on the server."""
+import json, os, time, urllib.request
+from collections import deque
 
 ORIGIN_REGEX = r"^https://[a-z0-9-]+(\.static)?\.hf\.space$"
-MAX_LEN = 500
-
-# Sample items: replace with your real stock. Add "price" only when confirmed.
-CATALOG = [
-    {"name": "AC capacitor", "keys": {"capacitor", "condenser"}},
-    {"name": "Copper pipe", "keys": {"copper", "pipe", "tube"}},
-    {"name": "Refrigerant gas (R32 / R410A / R22)", "keys": {"gas", "refrigerant", "r32", "r410a", "r22"}},
-    {"name": "Fan motor", "keys": {"motor", "fan"}},
-    {"name": "Remote control", "keys": {"remote"}},
-]
-
-def make_reply(message: str) -> str:
-    words = set(re.findall(r"\w+", message.lower()))
-    if words & {"hi", "hello", "hey", "namaste"}:
-        return "Namaste! Ask for a part, or type 'catalog'."
-    if words & {"delivery", "deliver"}:
-        return "Delivery is free above ₹999, otherwise ₹69."
-    found = [p for p in CATALOG if words & p["keys"]]
-    if found:
-        lines = [f"• {p['name']}" + (f": ₹{p['price']}" if "price" in p else "") for p in found]
-        return "We list:\n" + "\n".join(lines) + "\nSend the AC model and size so the shop can confirm stock and price."
-    items = "\n".join(f"• {p['name']}" for p in CATALOG)
-    return f"Here is our catalog:\n{items}\nType a part name to ask about it."
+MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
+SYSTEM = ("You are a helpful general-purpose assistant called Dukaan Pro+. "
+          "Reply in the user's language, in plain text without Markdown.")
+_hits = deque()  # simple global limit: 10 requests per minute per process
 
 def handle(data):
     """Return (body, status)."""
-    msg = data.get("message") if isinstance(data, dict) else None
+    data = data if isinstance(data, dict) else {}
+    msg = data.get("message")
     if not isinstance(msg, str) or not msg.strip():
         return {"reply": "Please type a message."}, 400
-    if len(msg) > MAX_LEN:
-        return {"reply": "Please keep it under 500 characters."}, 400
-    return {"reply": make_reply(msg)}, 200
+    if len(msg) > 4000:
+        return {"reply": "Please keep it under 4000 characters."}, 400
+    key = os.environ.get("GROQ_API_KEY")
+    if not key:
+        return {"reply": "The bot is not set up yet (missing API key)."}, 503
+
+    now = time.time()
+    while _hits and now - _hits[0] > 60:
+        _hits.popleft()
+    if len(_hits) >= 10:
+        return {"reply": "Too many messages. Try again in a minute."}, 429
+    _hits.append(now)
+
+    past = data.get("history")
+    history = [
+        {"role": m["role"], "content": m["content"][:2000]}
+        for m in (past if isinstance(past, list) else [])[-10:]
+        if isinstance(m, dict) and m.get("role") in ("user", "assistant")
+        and isinstance(m.get("content"), str)
+    ]
+    payload = {
+        "model": MODEL,
+        "messages": [{"role": "system", "content": SYSTEM}, *history,
+                     {"role": "user", "content": msg}],
+        "max_completion_tokens": 1500,
+    }
+    req = urllib.request.Request(
+        "https://api.groq.com/openai/v1/chat/completions",
+        data=json.dumps(payload).encode(),
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
+                 "User-Agent": "dukaan-pro/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=25) as r:
+            reply = json.load(r)["choices"][0]["message"]["content"]
+    except urllib.error.HTTPError as e:
+        print("Groq error", e.code)
+        if e.code == 429:
+            return {"reply": "Free usage limit reached. Try again later."}, 429
+        return {"reply": "The AI service had a problem. Please try again."}, 502
+    except Exception as e:
+        print("Groq error", type(e).__name__)
+        return {"reply": "The AI service did not respond. Please try again."}, 502
+    return {"reply": reply or "I couldn't write an answer. Please rephrase."}, 200
