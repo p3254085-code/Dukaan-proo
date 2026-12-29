@@ -1,11 +1,13 @@
-"""General chat for Dukaan Pro+ via Groq. The key stays on the server."""
+"""General chat for Dukaan Pro+ via OpenRouter. The key stays on the server."""
+
 import json, os, time, urllib.request
 from collections import deque
 
 ORIGIN_REGEX = r"^https://([a-z0-9-]+(\.static)?\.hf\.space|p3254085-code\.github\.io)$"
 
 
-MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
+MODEL = os.environ.get("OPENROUTER_MODEL", "openrouter/free")
+
 SYSTEM = ("You are a helpful general-purpose assistant called Dukaan Pro+. "
           "Reply in the user's language, in plain text without Markdown.")
 _hits = deque()  # simple global limit: 10 requests per minute per process
@@ -18,7 +20,8 @@ def handle(data):
         return {"reply": "Please type a message."}, 400
     if len(msg) > 4000:
         return {"reply": "Please keep it under 4000 characters."}, 400
-    key = os.environ.get("GROQ_API_KEY")
+            key = os.environ.get("OPENROUTER_API_KEY")
+              
     if not key:
         return {"reply": "The bot is not set up yet (missing API key)."}, 503
 
@@ -43,11 +46,16 @@ def handle(data):
         "max_completion_tokens": 1500,
     }
     req = urllib.request.Request(
-        "https://api.groq.com/openai/v1/chat/completions",
-        data=json.dumps(payload).encode(),
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
-                 "User-Agent": "dukaan-pro/1.0"})
-    try:
+        "https://openrouter.ai/api/v1/chat/completions",
+               data=json.dumps(payload).encode(),
+            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
+                 "HTTP-Referer": "https://p3254085-code.github.io/Dukaan-proo/",
+                 "X-Title": "Dukaan Pro+"})
+          
+        
+          
+        try:
+        
         with urllib.request.urlopen(req, timeout=25) as r:
             reply = json.load(r)["choices"][0]["message"]["content"]
     except urllib.error.HTTPError as e:
