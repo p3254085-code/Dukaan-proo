@@ -28,6 +28,10 @@ from urllib.parse import quote
 
 import httpx
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from chat_core import ORIGIN_REGEX, handle
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("dukaan-bot")
